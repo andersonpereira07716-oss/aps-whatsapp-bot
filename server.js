@@ -182,6 +182,10 @@ async function sendWhatsAppReply(to, text) {
 
 app.post("/api/webhook/whatsapp", async (req, res) => {
   try {
+    if (typeof verifyMetaSignature === "function" && !verifyMetaSignature(req)) {
+      return res.status(401).json({ error: "Assinatura HMAC inválida" });
+    }
+
     const metaMsg = req.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
     const incomingText = String(
       metaMsg?.text?.body || req.body?.message || req.body?.text || ""
@@ -191,8 +195,16 @@ app.post("/api/webhook/whatsapp", async (req, res) => {
       return res.status(200).json({ status: "ignored" });
     }
 
+    const from = metaMsg?.from || req.body?.from || null;
     const reply = await askGemini(incomingText);
-    return res.json({ reply, from: metaMsg?.from || null });
+
+    const isRealMetaWebhook = Boolean(req.headers["x-hub-signature-256"] && metaMsg?.from);
+    if (isRealMetaWebhook) {
+      await sendWhatsAppReply(metaMsg.from, reply);
+      return res.sendStatus(200);
+    }
+
+    return res.json({ reply, from });
   } catch (err) {
     console.error("Erro em /api/webhook/whatsapp:", err);
     return res.status(500).json({ error: "Erro no webhook." });
