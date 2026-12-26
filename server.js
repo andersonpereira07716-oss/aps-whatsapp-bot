@@ -10,6 +10,18 @@ const __dirname = path.dirname(__filename);
 
 const app = express();
 
+
+// APS_CORS_FORCE
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  res.setHeader("Access-Control-Allow-Origin", origin || "*");
+  res.setHeader("Vary", "Origin");
+  res.setHeader("Access-Control-Allow-Methods", "GET,HEAD,PUT,POST,OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type,x-admin-token,Authorization");
+  if (req.method === "OPTIONS") return res.status(204).end();
+  next();
+});
+
 app.use((req, res, next) => {
   const origin = req.headers.origin;
   const allowed = (process.env.ALLOWED_ORIGINS || "http://127.0.0.1:4173,http://localhost:4173")
