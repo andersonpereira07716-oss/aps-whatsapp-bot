@@ -1,3 +1,4 @@
+const crypto = require("crypto");
 import "dotenv/config";
 import express from "express";
 import fs from "fs";
@@ -11,6 +12,7 @@ const __dirname = path.dirname(__filename);
 const app = express();
 
 
+app.use(express.json({ verify: (req, res, buf) => { req.rawBody = buf; } }));
 // APS_CORS_FORCE
 app.use((req, res, next) => {
   const origin = req.headers.origin;
@@ -142,6 +144,42 @@ app.get("/api/webhook/whatsapp", (req, res) => {
 });
 
 // Recebimento de mensagens (aceita formato da Meta ou JSON simples { message })
+
+function verifyMetaSignature(req) {
+  const secret = process.env.META_APP_SECRET;
+  if (!req.headers["x-hub-signature-256"]) {
+    return !secret || req.headers["x-simulador"] === "1";
+  }
+  if (!secret || !req.rawBody) return false;
+  const expected = "sha256=" + crypto.createHmac("sha256", secret).update(req.rawBody).digest("hex");
+  const sig = Buffer.from(req.headers["x-hub-signature-256"]);
+  const exp = Buffer.from(expected);
+  return sig.length === exp.length && crypto.timingSafeEqual(sig, exp);
+}
+
+async function sendWhatsAppReply(to, text) {
+  const phoneNumberId = process.env.WHATSAPP_PHONE_NUMBER_ID;
+  const token = process.env.WHATSAPP_ACCESS_TOKEN;
+  const version = process.env.WHATSAPP_GRAPH_VERSION || "v26.0";
+  if (!phoneNumberId || !token || !to || !text) return;
+  const res = await fetch(`https://graph.facebook.com/${version}/${phoneNumberId}/messages`, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      messaging_product: "whatsapp",
+      to,
+      type: "text",
+      text: { body: text },
+    }),
+  });
+  if (!res.ok) {
+    console.error("Erro Cloud API:", res.status, await res.text());
+  }
+}
+
 app.post("/api/webhook/whatsapp", async (req, res) => {
   try {
     const metaMsg = req.body?.entry?.[0]?.changes?.[0]?.value?.messages?.[0];
