@@ -9,6 +9,23 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const app = express();
+
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  const allowed = (process.env.ALLOWED_ORIGINS || "http://127.0.0.1:4173,http://localhost:4173")
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (!origin || allowed.includes("*") || allowed.includes(origin)) {
+    res.setHeader("Access-Control-Allow-Origin", origin || "*");
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET,PUT,POST,OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type,x-admin-token");
+  }
+  if (req.method === "OPTIONS") return res.status(204).end();
+  next();
+});
+
 const port = Number(process.env.PORT || 3000);
 const modelName = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const verifyToken = process.env.WEBHOOK_VERIFY_TOKEN || "";
